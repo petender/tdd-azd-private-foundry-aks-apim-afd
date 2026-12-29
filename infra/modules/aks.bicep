@@ -18,7 +18,7 @@ resource workloadIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023
   tags: tags
 }
 
-resource aksCluster 'Microsoft.ContainerService/managedClusters@2024-06-02-preview' = {
+resource aksCluster 'Microsoft.ContainerService/managedClusters@2025-04-01' = {
   name: name
   location: location
   tags: tags
@@ -27,6 +27,7 @@ resource aksCluster 'Microsoft.ContainerService/managedClusters@2024-06-02-previ
   }
   properties: {
     dnsPrefix: dnsPrefix
+    kubernetesVersion: '1.33'
     enableRBAC: true
     // Private cluster — API server only reachable within VNet
     apiServerAccessProfile: {
@@ -48,7 +49,7 @@ resource aksCluster 'Microsoft.ContainerService/managedClusters@2024-06-02-previ
         count: 2
         vmSize: 'Standard_D2ds_v5'
         osType: 'Linux'
-        osSKU: 'Ubuntu'
+        osSKU: 'Ubuntu2404'
         mode: 'System'
         vnetSubnetID: aksSubnetId
         enableAutoScaling: false

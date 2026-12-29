@@ -15,7 +15,7 @@ resource logWorkspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' exis
   name: logAnalyticsWorkspaceName
 }
 
-resource apim 'Microsoft.ApiManagement/service@2023-09-01-preview' = {
+resource apim 'Microsoft.ApiManagement/service@2024-05-01' = {
   name: name
   location: location
   tags: tags
@@ -79,7 +79,7 @@ resource apimGatewayRecord 'Microsoft.Network/privateDnsZones/A@2020-06-01' = if
 
 // ── Backend pointing to AKS Internal LB ──────────────────────────────────
 
-resource apimBackend 'Microsoft.ApiManagement/service/backends@2023-09-01-preview' = {
+resource apimBackend 'Microsoft.ApiManagement/service/backends@2024-05-01' = {
   parent: apim
   name: 'aks-chat-backend'
   properties: {
@@ -95,7 +95,7 @@ resource apimBackend 'Microsoft.ApiManagement/service/backends@2023-09-01-previe
 
 // ── API definition ────────────────────────────────────────────────────────
 
-resource chatApi 'Microsoft.ApiManagement/service/apis@2023-09-01-preview' = {
+resource chatApi 'Microsoft.ApiManagement/service/apis@2024-05-01' = {
   parent: apim
   name: 'chat-api'
   properties: {
@@ -107,7 +107,7 @@ resource chatApi 'Microsoft.ApiManagement/service/apis@2023-09-01-preview' = {
   }
 }
 
-resource chatApiGet 'Microsoft.ApiManagement/service/apis/operations@2023-09-01-preview' = {
+resource chatApiGet 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
   parent: chatApi
   name: 'get-all'
   properties: {
@@ -118,7 +118,7 @@ resource chatApiGet 'Microsoft.ApiManagement/service/apis/operations@2023-09-01-
   }
 }
 
-resource chatApiPost 'Microsoft.ApiManagement/service/apis/operations@2023-09-01-preview' = {
+resource chatApiPost 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' = {
   parent: chatApi
   name: 'post-all'
   properties: {
@@ -130,7 +130,7 @@ resource chatApiPost 'Microsoft.ApiManagement/service/apis/operations@2023-09-01
 }
 
 // Forward all requests to AKS backend
-resource chatApiPolicy 'Microsoft.ApiManagement/service/apis/policies@2023-09-01-preview' = {
+resource chatApiPolicy 'Microsoft.ApiManagement/service/apis/policies@2024-05-01' = {
   parent: chatApi
   name: 'policy'
   properties: {

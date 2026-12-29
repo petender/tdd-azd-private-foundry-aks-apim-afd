@@ -4,8 +4,8 @@
   "metadata": {
     "_generator": {
       "name": "bicep",
-      "version": "0.41.2.15936",
-      "templateHash": "1612760253208192996"
+      "version": "0.50.24.23643",
+      "templateHash": "14098038797936592695"
     }
   },
   "parameters": {
@@ -104,8 +104,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.41.2.15936",
-              "templateHash": "13229692458155574547"
+              "version": "0.50.24.23643",
+              "templateHash": "946303310278920701"
             }
           },
           "parameters": {
@@ -3179,8 +3179,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.41.2.15936",
-              "templateHash": "11512435242951124440"
+              "version": "0.50.24.23643",
+              "templateHash": "3548582021790519878"
             }
           },
           "parameters": {
@@ -5012,8 +5012,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.41.2.15936",
-              "templateHash": "15109495365259353567"
+              "version": "0.50.24.23643",
+              "templateHash": "6447666585038329697"
             }
           },
           "parameters": {
@@ -5161,8 +5161,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.41.2.15936",
-              "templateHash": "13024006003456043546"
+              "version": "0.50.24.23643",
+              "templateHash": "17432581194663376607"
             }
           },
           "parameters": {
@@ -5236,7 +5236,7 @@
                 "storageProfile": {
                   "imageReference": {
                     "publisher": "MicrosoftWindowsServer",
-                    "offer": "WindowsServer",
+                    "offer": "windowsserver2022",
                     "sku": "2022-datacenter-azure-edition",
                     "version": "latest"
                   },
@@ -5379,8 +5379,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.41.2.15936",
-              "templateHash": "11374704303715897366"
+              "version": "0.50.24.23643",
+              "templateHash": "13128422910753989593"
             }
           },
           "parameters": {
@@ -8730,8 +8730,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.41.2.15936",
-              "templateHash": "8031324953165542942"
+              "version": "0.50.24.23643",
+              "templateHash": "9795049380647071798"
             }
           },
           "parameters": {
@@ -11540,8 +11540,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.41.2.15936",
-              "templateHash": "10946714414904245898"
+              "version": "0.50.24.23643",
+              "templateHash": "11046118975683456944"
             }
           },
           "parameters": {
@@ -11717,6 +11717,7 @@
                 ]
               },
               "dependsOn": [
+                "[resourceId('Microsoft.CognitiveServices/accounts/deployments', parameters('openAiName'), 'gpt-4o')]",
                 "[resourceId('Microsoft.CognitiveServices/accounts', parameters('openAiName'))]"
               ]
             },
@@ -11753,11 +11754,7 @@
               "properties": {
                 "category": "AzureOpenAI",
                 "target": "[reference(resourceId('Microsoft.CognitiveServices/accounts', parameters('openAiName')), '2024-10-01').endpoint]",
-                "authType": "ApiKey",
-                "isSharedToAll": true,
-                "credentials": {
-                  "key": "[listKeys(resourceId('Microsoft.CognitiveServices/accounts', parameters('openAiName')), '2024-10-01').key1]"
-                },
+                "authType": "AAD",
                 "metadata": {
                   "ApiVersion": "2024-10-21",
                   "ApiType": "azure",
@@ -11956,8 +11953,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.41.2.15936",
-              "templateHash": "3549928961027374743"
+              "version": "0.50.24.23643",
+              "templateHash": "12558660002316912173"
             }
           },
           "parameters": {
@@ -11990,7 +11987,7 @@
             },
             {
               "type": "Microsoft.ContainerService/managedClusters",
-              "apiVersion": "2024-06-02-preview",
+              "apiVersion": "2025-04-01",
               "name": "[parameters('name')]",
               "location": "[parameters('location')]",
               "tags": "[parameters('tags')]",
@@ -11999,6 +11996,7 @@
               },
               "properties": {
                 "dnsPrefix": "[parameters('dnsPrefix')]",
+                "kubernetesVersion": "1.33",
                 "enableRBAC": true,
                 "apiServerAccessProfile": {
                   "enablePrivateCluster": true,
@@ -12016,9 +12014,9 @@
                   {
                     "name": "systempool",
                     "count": 2,
-                    "vmSize": "Standard_D2s_v3",
+                    "vmSize": "Standard_D2ds_v5",
                     "osType": "Linux",
-                    "osSKU": "Ubuntu",
+                    "osSKU": "Ubuntu2404",
                     "mode": "System",
                     "vnetSubnetID": "[parameters('aksSubnetId')]",
                     "enableAutoScaling": false,
@@ -12052,7 +12050,7 @@
               "apiVersion": "2023-01-31",
               "name": "[format('{0}/{1}', format('id-{0}-workload', parameters('name')), format('fed-{0}', parameters('name')))]",
               "properties": {
-                "issuer": "[reference(resourceId('Microsoft.ContainerService/managedClusters', parameters('name')), '2024-06-02-preview').oidcIssuerProfile.issuerURL]",
+                "issuer": "[reference(resourceId('Microsoft.ContainerService/managedClusters', parameters('name')), '2025-04-01').oidcIssuerProfile.issuerURL]",
                 "subject": "system:serviceaccount:chat-app:chat-app-sa",
                 "audiences": [
                   "api://AzureADTokenExchange"
@@ -12075,7 +12073,7 @@
             },
             "kubeletIdentityObjectId": {
               "type": "string",
-              "value": "[reference(resourceId('Microsoft.ContainerService/managedClusters', parameters('name')), '2024-06-02-preview').identityProfile.kubeletidentity.objectId]"
+              "value": "[reference(resourceId('Microsoft.ContainerService/managedClusters', parameters('name')), '2025-04-01').identityProfile.kubeletidentity.objectId]"
             },
             "workloadIdentityClientId": {
               "type": "string",
@@ -12091,11 +12089,11 @@
             },
             "oidcIssuerUrl": {
               "type": "string",
-              "value": "[reference(resourceId('Microsoft.ContainerService/managedClusters', parameters('name')), '2024-06-02-preview').oidcIssuerProfile.issuerURL]"
+              "value": "[reference(resourceId('Microsoft.ContainerService/managedClusters', parameters('name')), '2025-04-01').oidcIssuerProfile.issuerURL]"
             },
             "principalId": {
               "type": "string",
-              "value": "[reference(resourceId('Microsoft.ContainerService/managedClusters', parameters('name')), '2024-06-02-preview', 'full').identity.principalId]"
+              "value": "[reference(resourceId('Microsoft.ContainerService/managedClusters', parameters('name')), '2025-04-01', 'full').identity.principalId]"
             }
           }
         }
@@ -12143,8 +12141,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.41.2.15936",
-              "templateHash": "15830720281141992478"
+              "version": "0.50.24.23643",
+              "templateHash": "5626284498276588407"
             }
           },
           "parameters": {
@@ -12178,7 +12176,7 @@
           "resources": [
             {
               "type": "Microsoft.ApiManagement/service",
-              "apiVersion": "2023-09-01-preview",
+              "apiVersion": "2024-05-01",
               "name": "[parameters('name')]",
               "location": "[parameters('location')]",
               "tags": "[parameters('tags')]",
@@ -12237,7 +12235,7 @@
                 "ttl": 300,
                 "aRecords": [
                   {
-                    "ipv4Address": "[reference(resourceId('Microsoft.ApiManagement/service', parameters('name')), '2023-09-01-preview').privateIPAddresses[0]]"
+                    "ipv4Address": "[reference(resourceId('Microsoft.ApiManagement/service', parameters('name')), '2024-05-01').privateIPAddresses[0]]"
                   }
                 ]
               },
@@ -12248,7 +12246,7 @@
             },
             {
               "type": "Microsoft.ApiManagement/service/backends",
-              "apiVersion": "2023-09-01-preview",
+              "apiVersion": "2024-05-01",
               "name": "[format('{0}/{1}', parameters('name'), 'aks-chat-backend')]",
               "properties": {
                 "description": "AKS chat app internal load balancer",
@@ -12265,7 +12263,7 @@
             },
             {
               "type": "Microsoft.ApiManagement/service/apis",
-              "apiVersion": "2023-09-01-preview",
+              "apiVersion": "2024-05-01",
               "name": "[format('{0}/{1}', parameters('name'), 'chat-api')]",
               "properties": {
                 "displayName": "Chat API",
@@ -12283,7 +12281,7 @@
             },
             {
               "type": "Microsoft.ApiManagement/service/apis/operations",
-              "apiVersion": "2023-09-01-preview",
+              "apiVersion": "2024-05-01",
               "name": "[format('{0}/{1}/{2}', parameters('name'), 'chat-api', 'get-all')]",
               "properties": {
                 "displayName": "GET Wildcard",
@@ -12297,7 +12295,7 @@
             },
             {
               "type": "Microsoft.ApiManagement/service/apis/operations",
-              "apiVersion": "2023-09-01-preview",
+              "apiVersion": "2024-05-01",
               "name": "[format('{0}/{1}/{2}', parameters('name'), 'chat-api', 'post-all')]",
               "properties": {
                 "displayName": "POST Wildcard",
@@ -12311,7 +12309,7 @@
             },
             {
               "type": "Microsoft.ApiManagement/service/apis/policies",
-              "apiVersion": "2023-09-01-preview",
+              "apiVersion": "2024-05-01",
               "name": "[format('{0}/{1}/{2}', parameters('name'), 'chat-api', 'policy')]",
               "properties": {
                 "format": "xml",
@@ -12357,11 +12355,11 @@
             },
             "gatewayUrl": {
               "type": "string",
-              "value": "[reference(resourceId('Microsoft.ApiManagement/service', parameters('name')), '2023-09-01-preview').gatewayUrl]"
+              "value": "[reference(resourceId('Microsoft.ApiManagement/service', parameters('name')), '2024-05-01').gatewayUrl]"
             },
             "principalId": {
               "type": "string",
-              "value": "[reference(resourceId('Microsoft.ApiManagement/service', parameters('name')), '2023-09-01-preview', 'full').identity.principalId]"
+              "value": "[reference(resourceId('Microsoft.ApiManagement/service', parameters('name')), '2024-05-01', 'full').identity.principalId]"
             },
             "privateLinkServiceId": {
               "type": "string",
@@ -12409,8 +12407,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.41.2.15936",
-              "templateHash": "1450524074994988000"
+              "version": "0.50.24.23643",
+              "templateHash": "16646653384797155596"
             }
           },
           "parameters": {
@@ -15063,8 +15061,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.41.2.15936",
-              "templateHash": "2766200452139620707"
+              "version": "0.50.24.23643",
+              "templateHash": "12822001401568781194"
             }
           },
           "parameters": {
@@ -15129,8 +15127,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.41.2.15936",
-              "templateHash": "2766200452139620707"
+              "version": "0.50.24.23643",
+              "templateHash": "12822001401568781194"
             }
           },
           "parameters": {
@@ -15195,8 +15193,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.41.2.15936",
-              "templateHash": "2766200452139620707"
+              "version": "0.50.24.23643",
+              "templateHash": "12822001401568781194"
             }
           },
           "parameters": {
@@ -15261,8 +15259,8 @@
           "metadata": {
             "_generator": {
               "name": "bicep",
-              "version": "0.41.2.15936",
-              "templateHash": "2766200452139620707"
+              "version": "0.50.24.23643",
+              "templateHash": "12822001401568781194"
             }
           },
           "parameters": {

@@ -157,11 +157,7 @@ resource hubOpenAiConnection 'Microsoft.MachineLearningServices/workspaces/conne
   properties: {
     category: 'AzureOpenAI'
     target: openAi.properties.endpoint
-    authType: 'ApiKey'
-    isSharedToAll: true
-    credentials: {
-      key: openAi.listKeys().key1
-    }
+    authType: 'AAD'
     metadata: {
       ApiVersion: '2024-10-21'
       ApiType: 'azure'
