@@ -16,8 +16,11 @@ public class ChatService(PersistentAgentsClient agentsClient, string agentId)
         {
             await foreach (var a in _agents.Administration.GetAgentsAsync())
             {
-                resolvedAgentId = a.Id;
-                break;
+                if (a.Name == "FoundryChatAgent" && a.Model == "gpt-4o")
+                {
+                    resolvedAgentId = a.Id;
+                    break;
+                }
             }
         }
 
@@ -34,11 +37,17 @@ public class ChatService(PersistentAgentsClient agentsClient, string agentId)
 
         ThreadRun run = await _agents.Runs.CreateRunAsync(thread.Id, resolvedAgentId);
 
+        var deadline = DateTimeOffset.UtcNow.AddMinutes(2);
         while (run.Status == RunStatus.Queued || run.Status == RunStatus.InProgress)
         {
+            if (DateTimeOffset.UtcNow >= deadline)
+                throw new TimeoutException("The agent run did not complete within two minutes.");
             await Task.Delay(500);
             run = await _agents.Runs.GetRunAsync(thread.Id, run.Id);
         }
+
+        if (run.Status != RunStatus.Completed)
+            throw new InvalidOperationException($"Agent run ended with status {run.Status}: {run.LastError}");
 
         await foreach (var msg in _agents.Messages.GetMessagesAsync(thread.Id, order: ListSortOrder.Descending))
         {
@@ -51,7 +60,7 @@ public class ChatService(PersistentAgentsClient agentsClient, string agentId)
             }
         }
 
-        return (thread.Id, "(no reply)");
+        throw new InvalidOperationException("The agent run completed without an assistant response.");
     }
 
     private async Task<string> CreateDefaultAgentAsync()

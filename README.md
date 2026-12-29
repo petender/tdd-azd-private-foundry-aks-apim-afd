@@ -4,10 +4,17 @@
 
 A **4-stage progressive network-security tightening** demonstration for an AI chat workload hosted in Azure AI Foundry. Each stage increases isolation from direct AKS access through to full AFD + private APIM production architecture.
 
+> [!WARNING]
+> This is an incomplete demo, not a production architecture. `azd up` provisions infrastructure only:
+> it does not build or deploy the Kubernetes application. The checked-in `k8s/all-in-one.yaml` contains
+> deployment-specific values and must not be used as-is. The classic Agents service retires March 31, 2027;
+> migration to the current Foundry Agents service is still required. Identity, private connectivity and
+> end-to-end routing need validation before this scenario is usable.
+
 ## Architecture
 
 ```
-Stage 4 (Production):
+Intended stage 4:
 Public User → Azure Front Door Premium → [Private Link] → APIM (Internal) → AKS LB (private) → .NET Chat App → [Private Endpoint] → Azure AI Foundry Chat Agent
 ```
 
@@ -36,7 +43,7 @@ cd generated-scenarios/private-foundry-aks-apim-afd
 
 azd env new demo
 azd env set AZURE_LOCATION eastus2
-azd env set VM_ADMIN_PASSWORD "YourStrongPassword123!"
+export VM_ADMIN_PASSWORD='<strong password>'
 
 # Stage 2 (APIM public) — default
 azd up
@@ -50,6 +57,19 @@ azd env set DEPLOY_AFD true
 azd up
 # Then approve AFD private link in Azure Portal → APIM → Networking
 ```
+
+For PowerShell use `$env:VM_ADMIN_PASSWORD = Read-Host -MaskInput "VM administrator password"`.
+Do not persist the password with `azd env set`; supply it in the shell for each `azd up`.
+
+The APIM backend defaults to the non-routable placeholder `http://invalid.invalid`. After manually building
+the application image, configuring workload identity and applying corrected Kubernetes manifests, get the
+internal service IP from `kubectl -n chat-app get service chat-app`. Set
+`azd env set AKS_BACKEND_URL http://<internal-service-ip>` and rerun `azd up` with the VM password.
+Repeat if the service IP changes. This only configures the backend URL; it does not deploy the workload.
+APIM and the application currently allow unauthenticated access, and APIM-to-AKS uses HTTP.
+Deployments made with an earlier revision may retain its resource-group-scoped role assignments. Review
+and remove obsolete assignments after verifying the new resource-scoped grants; redeployment does not
+automatically delete the old grants.
 
 ### Tear Down
 
@@ -65,7 +85,7 @@ azd down --force --purge
 |--------------------------|-------------------------------------------|
 | Azure AI Foundry Hub     | AI agent hosting (private)                |
 | Azure AI Foundry Project | Chat agent project                        |
-| Azure OpenAI             | gpt-4o model backend (scenario-owned)     |
+| Azure OpenAI             | gpt-4o model backend (classic hub-compatible, subject to retirement) |
 | Private AKS Cluster      | .NET chat app runtime                     |
 | Azure Container Registry | Private container image registry          |
 | Azure Bastion (Standard) | Secure VM access without public IP        |

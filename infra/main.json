@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.50.24.23643",
-      "templateHash": "14098038797936592695"
+      "templateHash": "17127079241842282572"
     }
   },
   "parameters": {
@@ -65,6 +65,13 @@
       "defaultValue": "pfaaa-aks",
       "metadata": {
         "description": "AKS cluster DNS prefix"
+      }
+    },
+    "aksBackendUrl": {
+      "type": "string",
+      "defaultValue": "http://invalid.invalid",
+      "metadata": {
+        "description": "HTTP URL of the AKS internal load balancer. Set after deploying the Kubernetes service."
       }
     }
   },
@@ -11541,7 +11548,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.50.24.23643",
-              "templateHash": "11046118975683456944"
+              "templateHash": "14932244854476735952"
             }
           },
           "parameters": {
@@ -11680,7 +11687,7 @@
               "apiVersion": "2024-10-01",
               "name": "[format('{0}/{1}', parameters('openAiName'), 'gpt-4o')]",
               "sku": {
-                "name": "Standard",
+                "name": "GlobalStandard",
                 "capacity": 30
               },
               "properties": {
@@ -12133,6 +12140,9 @@
           },
           "logAnalyticsWorkspaceName": {
             "value": "[reference(resourceId('Microsoft.Resources/deployments', 'loganalytics-deploy'), '2025-04-01').outputs.resourceName.value]"
+          },
+          "backendUrl": {
+            "value": "[parameters('aksBackendUrl')]"
           }
         },
         "template": {
@@ -12142,7 +12152,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.50.24.23643",
-              "templateHash": "5626284498276588407"
+              "templateHash": "12778202163634334381"
             }
           },
           "parameters": {
@@ -12170,6 +12180,9 @@
               "type": "string"
             },
             "logAnalyticsWorkspaceName": {
+              "type": "string"
+            },
+            "backendUrl": {
               "type": "string"
             }
           },
@@ -12250,7 +12263,7 @@
               "name": "[format('{0}/{1}', parameters('name'), 'aks-chat-backend')]",
               "properties": {
                 "description": "AKS chat app internal load balancer",
-                "url": "http://10.0.0.223",
+                "url": "[parameters('backendUrl')]",
                 "protocol": "http",
                 "tls": {
                   "validateCertificateChain": false,
@@ -12273,7 +12286,7 @@
                   "https"
                 ],
                 "subscriptionRequired": false,
-                "serviceUrl": "http://10.0.0.223"
+                "serviceUrl": "[parameters('backendUrl')]"
               },
               "dependsOn": [
                 "[resourceId('Microsoft.ApiManagement/service', parameters('name'))]"
@@ -15053,6 +15066,9 @@
           },
           "scopeResourceId": {
             "value": "[reference(resourceId('Microsoft.Resources/deployments', 'acr-deploy'), '2025-04-01').outputs.resourceId.value]"
+          },
+          "resourceType": {
+            "value": "acr"
           }
         },
         "template": {
@@ -15062,7 +15078,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.50.24.23643",
-              "templateHash": "12822001401568781194"
+              "templateHash": "14971337150511856874"
             }
           },
           "parameters": {
@@ -15074,26 +15090,61 @@
             },
             "scopeResourceId": {
               "type": "string"
+            },
+            "resourceType": {
+              "type": "string",
+              "allowedValues": [
+                "acr",
+                "openai",
+                "hub",
+                "project",
+                "keyvault"
+              ]
+            }
+          },
+          "variables": {
+            "resourceName": "[last(split(parameters('scopeResourceId'), '/'))]",
+            "assignmentName": "[guid(parameters('scopeResourceId'), parameters('principalId'), parameters('roleDefinitionId'))]",
+            "properties": {
+              "principalId": "[parameters('principalId')]",
+              "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', parameters('roleDefinitionId'))]",
+              "principalType": "ServicePrincipal"
             }
           },
           "resources": [
             {
+              "condition": "[equals(parameters('resourceType'), 'acr')]",
               "type": "Microsoft.Authorization/roleAssignments",
               "apiVersion": "2022-04-01",
-              "name": "[guid(parameters('scopeResourceId'), parameters('principalId'), parameters('roleDefinitionId'))]",
-              "properties": {
-                "principalId": "[parameters('principalId')]",
-                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', parameters('roleDefinitionId'))]",
-                "principalType": "ServicePrincipal"
-              }
+              "scope": "[resourceId('Microsoft.ContainerRegistry/registries', variables('resourceName'))]",
+              "name": "[variables('assignmentName')]",
+              "properties": "[variables('properties')]"
+            },
+            {
+              "condition": "[equals(parameters('resourceType'), 'openai')]",
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.CognitiveServices/accounts', variables('resourceName'))]",
+              "name": "[variables('assignmentName')]",
+              "properties": "[variables('properties')]"
+            },
+            {
+              "condition": "[contains(createArray('hub', 'project'), parameters('resourceType'))]",
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.MachineLearningServices/workspaces', variables('resourceName'))]",
+              "name": "[variables('assignmentName')]",
+              "properties": "[variables('properties')]"
+            },
+            {
+              "condition": "[equals(parameters('resourceType'), 'keyvault')]",
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.KeyVault/vaults', variables('resourceName'))]",
+              "name": "[variables('assignmentName')]",
+              "properties": "[variables('properties')]"
             }
-          ],
-          "outputs": {
-            "roleAssignmentId": {
-              "type": "string",
-              "value": "[resourceId('Microsoft.Authorization/roleAssignments', guid(parameters('scopeResourceId'), parameters('principalId'), parameters('roleDefinitionId')))]"
-            }
-          }
+          ]
         }
       },
       "dependsOn": [
@@ -15115,10 +15166,13 @@
             "value": "[reference(resourceId('Microsoft.Resources/deployments', 'aks-deploy'), '2025-04-01').outputs.workloadIdentityPrincipalId.value]"
           },
           "roleDefinitionId": {
-            "value": "5e0bd9bd-7b93-4f28-af87-19fc36ad61bd"
+            "value": "64702f94-c441-49e6-a78b-ef80e0188fee"
           },
           "scopeResourceId": {
-            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'foundry-deploy'), '2025-04-01').outputs.hubResourceId.value]"
+            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'foundry-deploy'), '2025-04-01').outputs.projectResourceId.value]"
+          },
+          "resourceType": {
+            "value": "project"
           }
         },
         "template": {
@@ -15128,7 +15182,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.50.24.23643",
-              "templateHash": "12822001401568781194"
+              "templateHash": "14971337150511856874"
             }
           },
           "parameters": {
@@ -15140,26 +15194,61 @@
             },
             "scopeResourceId": {
               "type": "string"
+            },
+            "resourceType": {
+              "type": "string",
+              "allowedValues": [
+                "acr",
+                "openai",
+                "hub",
+                "project",
+                "keyvault"
+              ]
+            }
+          },
+          "variables": {
+            "resourceName": "[last(split(parameters('scopeResourceId'), '/'))]",
+            "assignmentName": "[guid(parameters('scopeResourceId'), parameters('principalId'), parameters('roleDefinitionId'))]",
+            "properties": {
+              "principalId": "[parameters('principalId')]",
+              "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', parameters('roleDefinitionId'))]",
+              "principalType": "ServicePrincipal"
             }
           },
           "resources": [
             {
+              "condition": "[equals(parameters('resourceType'), 'acr')]",
               "type": "Microsoft.Authorization/roleAssignments",
               "apiVersion": "2022-04-01",
-              "name": "[guid(parameters('scopeResourceId'), parameters('principalId'), parameters('roleDefinitionId'))]",
-              "properties": {
-                "principalId": "[parameters('principalId')]",
-                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', parameters('roleDefinitionId'))]",
-                "principalType": "ServicePrincipal"
-              }
+              "scope": "[resourceId('Microsoft.ContainerRegistry/registries', variables('resourceName'))]",
+              "name": "[variables('assignmentName')]",
+              "properties": "[variables('properties')]"
+            },
+            {
+              "condition": "[equals(parameters('resourceType'), 'openai')]",
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.CognitiveServices/accounts', variables('resourceName'))]",
+              "name": "[variables('assignmentName')]",
+              "properties": "[variables('properties')]"
+            },
+            {
+              "condition": "[contains(createArray('hub', 'project'), parameters('resourceType'))]",
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.MachineLearningServices/workspaces', variables('resourceName'))]",
+              "name": "[variables('assignmentName')]",
+              "properties": "[variables('properties')]"
+            },
+            {
+              "condition": "[equals(parameters('resourceType'), 'keyvault')]",
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.KeyVault/vaults', variables('resourceName'))]",
+              "name": "[variables('assignmentName')]",
+              "properties": "[variables('properties')]"
             }
-          ],
-          "outputs": {
-            "roleAssignmentId": {
-              "type": "string",
-              "value": "[resourceId('Microsoft.Authorization/roleAssignments', guid(parameters('scopeResourceId'), parameters('principalId'), parameters('roleDefinitionId')))]"
-            }
-          }
+          ]
         }
       },
       "dependsOn": [
@@ -15185,6 +15274,9 @@
           },
           "scopeResourceId": {
             "value": "[reference(resourceId('Microsoft.Resources/deployments', 'foundry-deploy'), '2025-04-01').outputs.openAiResourceId.value]"
+          },
+          "resourceType": {
+            "value": "openai"
           }
         },
         "template": {
@@ -15194,7 +15286,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.50.24.23643",
-              "templateHash": "12822001401568781194"
+              "templateHash": "14971337150511856874"
             }
           },
           "parameters": {
@@ -15206,26 +15298,61 @@
             },
             "scopeResourceId": {
               "type": "string"
+            },
+            "resourceType": {
+              "type": "string",
+              "allowedValues": [
+                "acr",
+                "openai",
+                "hub",
+                "project",
+                "keyvault"
+              ]
+            }
+          },
+          "variables": {
+            "resourceName": "[last(split(parameters('scopeResourceId'), '/'))]",
+            "assignmentName": "[guid(parameters('scopeResourceId'), parameters('principalId'), parameters('roleDefinitionId'))]",
+            "properties": {
+              "principalId": "[parameters('principalId')]",
+              "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', parameters('roleDefinitionId'))]",
+              "principalType": "ServicePrincipal"
             }
           },
           "resources": [
             {
+              "condition": "[equals(parameters('resourceType'), 'acr')]",
               "type": "Microsoft.Authorization/roleAssignments",
               "apiVersion": "2022-04-01",
-              "name": "[guid(parameters('scopeResourceId'), parameters('principalId'), parameters('roleDefinitionId'))]",
-              "properties": {
-                "principalId": "[parameters('principalId')]",
-                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', parameters('roleDefinitionId'))]",
-                "principalType": "ServicePrincipal"
-              }
+              "scope": "[resourceId('Microsoft.ContainerRegistry/registries', variables('resourceName'))]",
+              "name": "[variables('assignmentName')]",
+              "properties": "[variables('properties')]"
+            },
+            {
+              "condition": "[equals(parameters('resourceType'), 'openai')]",
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.CognitiveServices/accounts', variables('resourceName'))]",
+              "name": "[variables('assignmentName')]",
+              "properties": "[variables('properties')]"
+            },
+            {
+              "condition": "[contains(createArray('hub', 'project'), parameters('resourceType'))]",
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.MachineLearningServices/workspaces', variables('resourceName'))]",
+              "name": "[variables('assignmentName')]",
+              "properties": "[variables('properties')]"
+            },
+            {
+              "condition": "[equals(parameters('resourceType'), 'keyvault')]",
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.KeyVault/vaults', variables('resourceName'))]",
+              "name": "[variables('assignmentName')]",
+              "properties": "[variables('properties')]"
             }
-          ],
-          "outputs": {
-            "roleAssignmentId": {
-              "type": "string",
-              "value": "[resourceId('Microsoft.Authorization/roleAssignments', guid(parameters('scopeResourceId'), parameters('principalId'), parameters('roleDefinitionId')))]"
-            }
-          }
+          ]
         }
       },
       "dependsOn": [
@@ -15251,6 +15378,9 @@
           },
           "scopeResourceId": {
             "value": "[reference(resourceId('Microsoft.Resources/deployments', 'keyvault-deploy'), '2025-04-01').outputs.resourceId.value]"
+          },
+          "resourceType": {
+            "value": "keyvault"
           }
         },
         "template": {
@@ -15260,7 +15390,7 @@
             "_generator": {
               "name": "bicep",
               "version": "0.50.24.23643",
-              "templateHash": "12822001401568781194"
+              "templateHash": "14971337150511856874"
             }
           },
           "parameters": {
@@ -15272,31 +15402,169 @@
             },
             "scopeResourceId": {
               "type": "string"
+            },
+            "resourceType": {
+              "type": "string",
+              "allowedValues": [
+                "acr",
+                "openai",
+                "hub",
+                "project",
+                "keyvault"
+              ]
+            }
+          },
+          "variables": {
+            "resourceName": "[last(split(parameters('scopeResourceId'), '/'))]",
+            "assignmentName": "[guid(parameters('scopeResourceId'), parameters('principalId'), parameters('roleDefinitionId'))]",
+            "properties": {
+              "principalId": "[parameters('principalId')]",
+              "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', parameters('roleDefinitionId'))]",
+              "principalType": "ServicePrincipal"
             }
           },
           "resources": [
             {
+              "condition": "[equals(parameters('resourceType'), 'acr')]",
               "type": "Microsoft.Authorization/roleAssignments",
               "apiVersion": "2022-04-01",
-              "name": "[guid(parameters('scopeResourceId'), parameters('principalId'), parameters('roleDefinitionId'))]",
-              "properties": {
-                "principalId": "[parameters('principalId')]",
-                "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', parameters('roleDefinitionId'))]",
-                "principalType": "ServicePrincipal"
-              }
+              "scope": "[resourceId('Microsoft.ContainerRegistry/registries', variables('resourceName'))]",
+              "name": "[variables('assignmentName')]",
+              "properties": "[variables('properties')]"
+            },
+            {
+              "condition": "[equals(parameters('resourceType'), 'openai')]",
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.CognitiveServices/accounts', variables('resourceName'))]",
+              "name": "[variables('assignmentName')]",
+              "properties": "[variables('properties')]"
+            },
+            {
+              "condition": "[contains(createArray('hub', 'project'), parameters('resourceType'))]",
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.MachineLearningServices/workspaces', variables('resourceName'))]",
+              "name": "[variables('assignmentName')]",
+              "properties": "[variables('properties')]"
+            },
+            {
+              "condition": "[equals(parameters('resourceType'), 'keyvault')]",
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.KeyVault/vaults', variables('resourceName'))]",
+              "name": "[variables('assignmentName')]",
+              "properties": "[variables('properties')]"
             }
-          ],
-          "outputs": {
-            "roleAssignmentId": {
-              "type": "string",
-              "value": "[resourceId('Microsoft.Authorization/roleAssignments', guid(parameters('scopeResourceId'), parameters('principalId'), parameters('roleDefinitionId')))]"
-            }
-          }
+          ]
         }
       },
       "dependsOn": [
         "[resourceId('Microsoft.Resources/deployments', 'aks-deploy')]",
         "[resourceId('Microsoft.Resources/deployments', 'keyvault-deploy')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Resources/deployments",
+      "apiVersion": "2025-04-01",
+      "name": "hub-openai-rbac-assign",
+      "properties": {
+        "expressionEvaluationOptions": {
+          "scope": "inner"
+        },
+        "mode": "Incremental",
+        "parameters": {
+          "principalId": {
+            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'foundry-deploy'), '2025-04-01').outputs.principalId.value]"
+          },
+          "roleDefinitionId": {
+            "value": "5e0bd9bd-7b93-4f28-af87-19fc36ad61bd"
+          },
+          "scopeResourceId": {
+            "value": "[reference(resourceId('Microsoft.Resources/deployments', 'foundry-deploy'), '2025-04-01').outputs.openAiResourceId.value]"
+          },
+          "resourceType": {
+            "value": "openai"
+          }
+        },
+        "template": {
+          "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+          "contentVersion": "1.0.0.0",
+          "metadata": {
+            "_generator": {
+              "name": "bicep",
+              "version": "0.50.24.23643",
+              "templateHash": "14971337150511856874"
+            }
+          },
+          "parameters": {
+            "principalId": {
+              "type": "string"
+            },
+            "roleDefinitionId": {
+              "type": "string"
+            },
+            "scopeResourceId": {
+              "type": "string"
+            },
+            "resourceType": {
+              "type": "string",
+              "allowedValues": [
+                "acr",
+                "openai",
+                "hub",
+                "project",
+                "keyvault"
+              ]
+            }
+          },
+          "variables": {
+            "resourceName": "[last(split(parameters('scopeResourceId'), '/'))]",
+            "assignmentName": "[guid(parameters('scopeResourceId'), parameters('principalId'), parameters('roleDefinitionId'))]",
+            "properties": {
+              "principalId": "[parameters('principalId')]",
+              "roleDefinitionId": "[subscriptionResourceId('Microsoft.Authorization/roleDefinitions', parameters('roleDefinitionId'))]",
+              "principalType": "ServicePrincipal"
+            }
+          },
+          "resources": [
+            {
+              "condition": "[equals(parameters('resourceType'), 'acr')]",
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.ContainerRegistry/registries', variables('resourceName'))]",
+              "name": "[variables('assignmentName')]",
+              "properties": "[variables('properties')]"
+            },
+            {
+              "condition": "[equals(parameters('resourceType'), 'openai')]",
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.CognitiveServices/accounts', variables('resourceName'))]",
+              "name": "[variables('assignmentName')]",
+              "properties": "[variables('properties')]"
+            },
+            {
+              "condition": "[contains(createArray('hub', 'project'), parameters('resourceType'))]",
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.MachineLearningServices/workspaces', variables('resourceName'))]",
+              "name": "[variables('assignmentName')]",
+              "properties": "[variables('properties')]"
+            },
+            {
+              "condition": "[equals(parameters('resourceType'), 'keyvault')]",
+              "type": "Microsoft.Authorization/roleAssignments",
+              "apiVersion": "2022-04-01",
+              "scope": "[resourceId('Microsoft.KeyVault/vaults', variables('resourceName'))]",
+              "name": "[variables('assignmentName')]",
+              "properties": "[variables('properties')]"
+            }
+          ]
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Resources/deployments', 'foundry-deploy')]"
       ]
     }
   ],

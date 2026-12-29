@@ -29,6 +29,9 @@ param vmAdminPassword string
 @description('AKS cluster DNS prefix')
 param aksDnsPrefix string = 'pfaaa-aks'
 
+@description('HTTP URL of the AKS internal load balancer. Set after deploying the Kubernetes service.')
+param aksBackendUrl string = 'http://invalid.invalid'
+
 // ─────────────────────────────────────────────
 // Variables
 // ─────────────────────────────────────────────
@@ -172,6 +175,7 @@ module apim 'modules/apim.bicep' = {
     apimSubnetId: networking.outputs.apimSubnetId
     vnetId: networking.outputs.vnetId
     logAnalyticsWorkspaceName: logAnalytics.outputs.resourceName
+    backendUrl: aksBackendUrl
   }
 }
 
@@ -198,6 +202,7 @@ module acrPullAssignment 'modules/roleassignment.bicep' = {
     principalId: aks.outputs.kubeletIdentityObjectId
     roleDefinitionId: '7f951dda-4ed3-4680-a7ca-43fe172d538d' // AcrPull
     scopeResourceId: acr.outputs.resourceId
+    resourceType: 'acr'
   }
 }
 
@@ -208,8 +213,9 @@ module foundryRbac 'modules/roleassignment.bicep' = {
   name: 'foundry-rbac-assign'
   params: {
     principalId: aks.outputs.workloadIdentityPrincipalId
-    roleDefinitionId: '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd' // Cognitive Services OpenAI User
-    scopeResourceId: foundry.outputs.hubResourceId
+    roleDefinitionId: '64702f94-c441-49e6-a78b-ef80e0188fee' // Azure AI Developer (classic)
+    scopeResourceId: foundry.outputs.projectResourceId
+    resourceType: 'project'
   }
 }
 
@@ -222,6 +228,7 @@ module openAiRbac 'modules/roleassignment.bicep' = {
     principalId: aks.outputs.workloadIdentityPrincipalId
     roleDefinitionId: '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd' // Cognitive Services OpenAI User
     scopeResourceId: foundry.outputs.openAiResourceId
+    resourceType: 'openai'
   }
 }
 
@@ -234,6 +241,17 @@ module kvRbac 'modules/roleassignment.bicep' = {
     principalId: aks.outputs.workloadIdentityPrincipalId
     roleDefinitionId: '4633458b-17de-408a-b874-0445c86b69e6' // Key Vault Secrets User
     scopeResourceId: keyvault.outputs.resourceId
+    resourceType: 'keyvault'
+  }
+}
+
+module hubOpenAiRbac 'modules/roleassignment.bicep' = {
+  name: 'hub-openai-rbac-assign'
+  params: {
+    principalId: foundry.outputs.principalId
+    roleDefinitionId: '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd'
+    scopeResourceId: foundry.outputs.openAiResourceId
+    resourceType: 'openai'
   }
 }
 

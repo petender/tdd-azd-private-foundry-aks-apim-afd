@@ -10,6 +10,7 @@ param virtualNetworkType string = 'External'
 param apimSubnetId string
 param vnetId string
 param logAnalyticsWorkspaceName string
+param backendUrl string
 
 resource logWorkspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' existing = {
   name: logAnalyticsWorkspaceName
@@ -45,8 +46,7 @@ resource apim 'Microsoft.ApiManagement/service@2024-05-01' = {
 }
 
 // ── Backend pointing to AKS Internal LB ──────────────────────────────────
-// The AKS Internal LB IP is set after cluster deployment.
-// This backend uses a placeholder — update via azd env var post-deploy.
+// The AKS Internal LB address is supplied after the Kubernetes service exists.
 
 // ── Private DNS zone for APIM Internal gateway hostname ──────────────────
 
@@ -84,7 +84,7 @@ resource apimBackend 'Microsoft.ApiManagement/service/backends@2024-05-01' = {
   name: 'aks-chat-backend'
   properties: {
     description: 'AKS chat app internal load balancer'
-    url: 'http://10.0.0.223'
+    url: backendUrl
     protocol: 'http'
     tls: {
       validateCertificateChain: false
@@ -103,7 +103,7 @@ resource chatApi 'Microsoft.ApiManagement/service/apis@2024-05-01' = {
     path: 'chat'
     protocols: ['http', 'https']
     subscriptionRequired: false
-    serviceUrl: 'http://10.0.0.223'
+    serviceUrl: backendUrl
   }
 }
 
