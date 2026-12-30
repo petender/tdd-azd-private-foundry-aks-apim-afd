@@ -19,21 +19,15 @@ spec:
       serviceAccountName: chat-app-sa
       containers:
         - name: chat-app
-          image: REGISTRY_PLACEHOLDER/foundrychat:latest
+          image: IMAGE_PLACEHOLDER
           imagePullPolicy: Always
           ports:
             - containerPort: 8080
           env:
-            - name: FOUNDRY_AGENTS_ENDPOINT
-              valueFrom:
-                secretKeyRef:
-                  name: chat-app-secrets
-                  key: FOUNDRY_AGENTS_ENDPOINT
-            - name: AZURE_CLIENT_ID
-              valueFrom:
-                secretKeyRef:
-                  name: chat-app-secrets
-                  key: AZURE_CLIENT_ID
+            - name: FOUNDRY_PROJECT_ENDPOINT
+              value: "FOUNDRY_ENDPOINT_PLACEHOLDER"
+            - name: FOUNDRY_MODEL_DEPLOYMENT
+              value: "MODEL_DEPLOYMENT_PLACEHOLDER"
           resources:
             requests:
               cpu: "250m"

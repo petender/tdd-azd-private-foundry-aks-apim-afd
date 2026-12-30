@@ -1,74 +1,60 @@
-using Azure.AI.Agents.Persistent;
+using Azure.AI.Extensions.OpenAI;
+using Azure.AI.Projects;
+using Azure.AI.Projects.Agents;
 using FoundryChat.Web.Models;
+using OpenAI.Responses;
+
+// The Responses types are still marked as evaluation APIs by the SDK.
+#pragma warning disable OPENAI001, AAIP002
 
 namespace FoundryChat.Web.Services;
 
-public class ChatService(PersistentAgentsClient agentsClient, string agentId)
+public class ChatService(AIProjectClient projectClient, string deployment)
 {
-    private readonly PersistentAgentsClient _agents = agentsClient;
+    private const string AgentName = "foundry-chat-agent";
+    private readonly SemaphoreSlim _agentLock = new(1, 1);
+    private ProjectResponsesClient? _responses;
 
-    public async Task<(string ThreadId, string Reply)> SendMessageAsync(
-        string userMessage,
-        string? threadId = null)
+    public async Task<string> SendMessageAsync(IReadOnlyList<ChatMessage> history)
     {
-        var resolvedAgentId = agentId;
-        if (string.IsNullOrEmpty(resolvedAgentId))
+        var responses = await GetAgentClientAsync();
+        var options = new CreateResponseOptions();
+        foreach (var message in history.TakeLast(20))
         {
-            await foreach (var a in _agents.Administration.GetAgentsAsync())
-            {
-                if (a.Name == "FoundryChatAgent" && a.Model == "gpt-4o")
-                {
-                    resolvedAgentId = a.Id;
-                    break;
-                }
-            }
+            options.InputItems.Add(message.Role == "assistant"
+                ? ResponseItem.CreateAssistantMessageItem(message.Content)
+                : ResponseItem.CreateUserMessageItem(message.Content));
         }
-
-        if (string.IsNullOrEmpty(resolvedAgentId))
-            resolvedAgentId = await CreateDefaultAgentAsync();
-
-        PersistentAgentThread thread;
-        if (string.IsNullOrEmpty(threadId))
-            thread = await _agents.Threads.CreateThreadAsync();
-        else
-            thread = await _agents.Threads.GetThreadAsync(threadId);
-
-        await _agents.Messages.CreateMessageAsync(thread.Id, MessageRole.User, userMessage);
-
-        ThreadRun run = await _agents.Runs.CreateRunAsync(thread.Id, resolvedAgentId);
-
-        var deadline = DateTimeOffset.UtcNow.AddMinutes(2);
-        while (run.Status == RunStatus.Queued || run.Status == RunStatus.InProgress)
-        {
-            if (DateTimeOffset.UtcNow >= deadline)
-                throw new TimeoutException("The agent run did not complete within two minutes.");
-            await Task.Delay(500);
-            run = await _agents.Runs.GetRunAsync(thread.Id, run.Id);
-        }
-
-        if (run.Status != RunStatus.Completed)
-            throw new InvalidOperationException($"Agent run ended with status {run.Status}: {run.LastError}");
-
-        await foreach (var msg in _agents.Messages.GetMessagesAsync(thread.Id, order: ListSortOrder.Descending))
-        {
-            if (msg.Role == MessageRole.Agent)
-            {
-                var text = msg.ContentItems
-                    .OfType<MessageTextContent>()
-                    .FirstOrDefault()?.Text ?? string.Empty;
-                return (thread.Id, text);
-            }
-        }
-
-        throw new InvalidOperationException("The agent run completed without an assistant response.");
+        ResponseResult response = await responses.CreateResponseAsync(options);
+        var reply = response.GetOutputText();
+        return string.IsNullOrWhiteSpace(reply)
+            ? throw new InvalidOperationException($"The agent returned no text (status {response.Status}).")
+            : reply;
     }
 
-    private async Task<string> CreateDefaultAgentAsync()
+    // Created on first use so a private endpoint or RBAC delay does not crash the pod at startup.
+    private async Task<ProjectResponsesClient> GetAgentClientAsync()
     {
-        PersistentAgent agent = await _agents.Administration.CreateAgentAsync(
-            model: "gpt-4o",
-            name: "FoundryChatAgent",
-            instructions: "You are a helpful AI assistant. Answer concisely and clearly.");
-        return agent.Id;
+        if (_responses is not null) return _responses;
+        await _agentLock.WaitAsync();
+        try
+        {
+            if (_responses is null)
+            {
+                var definition = new DeclarativeAgentDefinition(deployment)
+                {
+                    Instructions = "You are a helpful AI assistant. Answer concisely and clearly."
+                };
+                ProjectsAgentVersion agent = await projectClient.AgentAdministrationClient
+                    .CreateAgentVersionAsync(AgentName, new ProjectsAgentVersionCreationOptions(definition));
+                _responses = projectClient.ProjectOpenAIClient
+                    .GetProjectResponsesClientForAgent(new AgentReference(agent.Name, agent.Version));
+            }
+            return _responses;
+        }
+        finally
+        {
+            _agentLock.Release();
+        }
     }
 }

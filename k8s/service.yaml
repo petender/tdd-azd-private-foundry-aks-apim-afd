@@ -5,6 +5,8 @@ metadata:
   namespace: chat-app
   annotations:
     service.beta.kubernetes.io/azure-load-balancer-internal: "true"
+    service.beta.kubernetes.io/azure-load-balancer-internal-subnet: snet-lb
+    service.beta.kubernetes.io/azure-load-balancer-ipv4: 10.0.9.10
 spec:
   type: LoadBalancer
   selector:

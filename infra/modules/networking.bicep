@@ -4,6 +4,7 @@ param vnetName string
 param location string
 param tags object
 param logAnalyticsWorkspaceName string
+param restrictApimToFrontDoor bool = false
 
 resource logWorkspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' existing = {
   name: logAnalyticsWorkspaceName
@@ -82,7 +83,7 @@ resource nsgApim 'Microsoft.Network/networkSecurityGroups@2024-01-01' = {
           protocol: 'Tcp'
           access: 'Allow'
           direction: 'Inbound'
-          sourceAddressPrefix: 'Internet'
+          sourceAddressPrefix: restrictApimToFrontDoor ? 'AzureFrontDoor.Backend' : 'Internet'
           sourcePortRange: '*'
           destinationAddressPrefix: 'VirtualNetwork'
           destinationPortRange: '443'
@@ -95,7 +96,7 @@ resource nsgApim 'Microsoft.Network/networkSecurityGroups@2024-01-01' = {
           protocol: 'Tcp'
           access: 'Allow'
           direction: 'Inbound'
-          sourceAddressPrefix: 'Internet'
+          sourceAddressPrefix: restrictApimToFrontDoor ? 'AzureFrontDoor.Backend' : 'Internet'
           sourcePortRange: '*'
           destinationAddressPrefix: 'VirtualNetwork'
           destinationPortRange: '80'
@@ -164,9 +165,8 @@ module vnet 'br/public:avm/res/network/virtual-network:0.5.0' = {
         privateEndpointNetworkPolicies: 'Disabled'
       }
       {
-        name: 'snet-afd-pe'
-        addressPrefix: '10.0.8.0/24'
-        privateEndpointNetworkPolicies: 'Disabled'
+        name: 'snet-lb'
+        addressPrefix: '10.0.9.0/24'
       }
     ]
     diagnosticSettings: [
@@ -188,4 +188,4 @@ output vmSubnetId string = vnet.outputs.subnetResourceIds[1]
 output bastionSubnetId string = vnet.outputs.subnetResourceIds[2]
 output apimSubnetId string = vnet.outputs.subnetResourceIds[3]
 output peSubnetId string = vnet.outputs.subnetResourceIds[4]
-output afdPeSubnetId string = vnet.outputs.subnetResourceIds[5]
+output lbSubnetId string = vnet.outputs.subnetResourceIds[5]

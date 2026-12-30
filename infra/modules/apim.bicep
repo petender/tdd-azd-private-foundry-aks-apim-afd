@@ -50,13 +50,14 @@ resource apim 'Microsoft.ApiManagement/service@2024-05-01' = {
 
 // ── Private DNS zone for APIM Internal gateway hostname ──────────────────
 
-resource apimDns 'Microsoft.Network/privateDnsZones@2020-06-01' = {
+// Only in Internal mode: an empty linked zone would break public resolution of *.azure-api.net.
+resource apimDns 'Microsoft.Network/privateDnsZones@2020-06-01' = if (virtualNetworkType == 'Internal') {
   name: 'azure-api.net'
   location: 'global'
   tags: tags
 }
 
-resource apimDnsLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-06-01' = {
+resource apimDnsLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-06-01' = if (virtualNetworkType == 'Internal') {
   parent: apimDns
   name: 'link-apim-${name}'
   location: 'global'
@@ -140,6 +141,7 @@ resource chatApiPolicy 'Microsoft.ApiManagement/service/apis/policies@2024-05-01
   <inbound>
     <base />
     <set-backend-service backend-id="aks-chat-backend" />
+    <set-header name="X-Forwarded-Prefix" exists-action="override"><value>/chat</value></set-header>
   </inbound>
   <backend>
     <base />
@@ -173,5 +175,3 @@ output resourceId string = apim.id
 output resourceName string = apim.name
 output gatewayUrl string = apim.properties.gatewayUrl
 output principalId string = apim.identity.principalId
-// Private link service ID used by AFD Premium origin
-output privateLinkServiceId string = apim.id

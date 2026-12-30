@@ -8,4 +8,4 @@ param deployAfd = bool(readEnvironmentVariable('DEPLOY_AFD', 'false'))
 param vmAdminUsername = readEnvironmentVariable('VM_ADMIN_USERNAME', 'azureadmin')
 param vmAdminPassword = readEnvironmentVariable('VM_ADMIN_PASSWORD')
 param aksDnsPrefix = 'pfaaa-aks'
-param aksBackendUrl = readEnvironmentVariable('AKS_BACKEND_URL', 'http://invalid.invalid')
+param aksBackendUrl = readEnvironmentVariable('AKS_BACKEND_URL', 'http://10.0.9.10')

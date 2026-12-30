@@ -4,3 +4,7 @@ metadata:
 infra:
   provider: bicep
   path: ./infra
+hooks:
+  postprovision:
+    shell: pwsh
+    run: ./scripts/Deploy-Workload.ps1

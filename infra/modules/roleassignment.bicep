@@ -1,7 +1,7 @@
 param principalId string
 param roleDefinitionId string
 param scopeResourceId string
-@allowed(['acr', 'openai', 'hub', 'project', 'keyvault'])
+@allowed(['acr', 'foundry', 'keyvault'])
 param resourceType string
 
 var resourceName = last(split(scopeResourceId, '/'))
@@ -15,10 +15,7 @@ var properties = {
 resource acr 'Microsoft.ContainerRegistry/registries@2023-07-01' existing = if (resourceType == 'acr') {
   name: resourceName
 }
-resource openai 'Microsoft.CognitiveServices/accounts@2024-10-01' existing = if (resourceType == 'openai') {
-  name: resourceName
-}
-resource workspace 'Microsoft.MachineLearningServices/workspaces@2024-10-01' existing = if (contains(['hub', 'project'], resourceType)) {
+resource foundry 'Microsoft.CognitiveServices/accounts@2025-06-01' existing = if (resourceType == 'foundry') {
   name: resourceName
 }
 resource vault 'Microsoft.KeyVault/vaults@2023-07-01' existing = if (resourceType == 'keyvault') {
@@ -30,14 +27,9 @@ resource acrAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = if
   scope: acr
   properties: properties
 }
-resource openaiAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (resourceType == 'openai') {
+resource foundryAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (resourceType == 'foundry') {
   name: assignmentName
-  scope: openai
-  properties: properties
-}
-resource workspaceAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (contains(['hub', 'project'], resourceType)) {
-  name: assignmentName
-  scope: workspace
+  scope: foundry
   properties: properties
 }
 resource vaultAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (resourceType == 'keyvault') {
