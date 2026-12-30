@@ -4,12 +4,27 @@
 
 A **4-stage progressive network-security tightening** demonstration for an AI chat workload hosted in Azure AI Foundry. Each stage increases isolation from direct AKS access through to full AFD + private APIM production architecture.
 
+> [!WARNING]
+> This is a demo, not a production architecture. The chat app and API allow anonymous access, and
+> APIM-to-AKS traffic uses HTTP.
+
 ## Architecture
 
 ```
-Stage 4 (Production):
-Public User → Azure Front Door Premium → [Private Link] → APIM (Internal) → AKS LB (private) → .NET Chat App → [Private Endpoint] → Azure AI Foundry Chat Agent
+Stage 3: VNet client → APIM (Internal) → AKS LB (private) → .NET Chat App → [Private Endpoint] → Foundry Agent
+Stage 4: Public user → Front Door Premium → APIM (public gateway, Front Door only) → AKS LB (private) → ...
 ```
+
+### Demo simplification: Front Door to APIM is not private
+
+The classic APIM Developer tier cannot combine VNet injection with an inbound private endpoint, so this
+demo does **not** use Front Door Private Link. In stage 4 APIM is switched to `External` mode and access is
+restricted to this Front Door profile (NSG service tag `AzureFrontDoor.Backend` plus an `X-Azure-FDID` check).
+
+**For production, use full private connectivity:** an APIM Standard v2 (or Premium v2) instance with a
+private endpoint as the Front Door Premium Private Link origin, plus VNet integration for backend traffic.
+See [Set up a private endpoint for API Management](https://learn.microsoft.com/azure/api-management/private-endpoint).
+This is left out only to keep the demo affordable and simple.
 
 Jump VM access: Bastion only (no public IP on VM).
 
@@ -20,23 +35,24 @@ Jump VM access: Bastion only (no public IP on VM).
 | 1     | Direct AKS LB | Connect to jump VM via Bastion          |
 | 2     | APIM Public   | `APIM_MODE=External` (default)          |
 | 3     | APIM Private  | `APIM_MODE=Internal` + `azd up`         |
-| 4     | AFD + APIM    | `DEPLOY_AFD=true` + `azd up` + approve private link |
+| 4     | AFD + APIM    | `DEPLOY_AFD=true` + `azd up` (APIM returns to External, Front Door only) |
 
 ## Quick Start
 
 ### Prerequisites
 
-- Azure CLI + `azd` CLI installed
-- Azure subscription with sufficient quota for AKS, APIM Developer, AFD Premium
+- Azure CLI, `azd` and PowerShell 7 (`pwsh`)
+- Owner (or Contributor + User Access Administrator) on the subscription
+- Quota for AKS, APIM Developer, AFD Premium and `gpt-5.4-mini` GlobalStandard
 
 ### Deploy
 
 ```bash
-cd generated-scenarios/private-foundry-aks-apim-afd
-
+az login
+azd auth login
 azd env new demo
 azd env set AZURE_LOCATION eastus2
-azd env set VM_ADMIN_PASSWORD "YourStrongPassword123!"
+export VM_ADMIN_PASSWORD='<strong password>'
 
 # Stage 2 (APIM public) — default
 azd up
@@ -45,11 +61,26 @@ azd up
 azd env set APIM_MODE Internal
 azd up
 
-# Stage 4 (AFD + private APIM)
+# Stage 4 (AFD + APIM)
 azd env set DEPLOY_AFD true
 azd up
-# Then approve AFD private link in Azure Portal → APIM → Networking
 ```
+
+For PowerShell use `$env:VM_ADMIN_PASSWORD = Read-Host -MaskInput "VM administrator password"`.
+Do not persist the password with `azd env set`; supply it in the shell for each `azd up`.
+APIM network mode changes can take 45 minutes or more.
+
+After provisioning, `scripts/Deploy-Workload.ps1` (an azd `postprovision` hook) builds the image with ACR Tasks,
+then applies the manifests to the private cluster with `az aks command invoke`. ACR public access is enabled
+only for the build and disabled again afterwards. If `azd` reports no infrastructure changes and skips the
+hook, run `azd hooks run postprovision`.
+
+The service uses the fixed internal IP `10.0.9.10`, which is the default APIM backend.
+
+Turning `DEPLOY_AFD` off again does not remove Front Door or the APIM `X-Azure-FDID` policy
+(incremental deployment); use `azd down` and redeploy.
+
+Upgrading a deployment made from an earlier revision is not supported: run `azd down --force --purge` first.
 
 ### Tear Down
 
@@ -63,15 +94,14 @@ azd down --force --purge
 
 | Resource                 | Purpose                                   |
 |--------------------------|-------------------------------------------|
-| Azure AI Foundry Hub     | AI agent hosting (private)                |
-| Azure AI Foundry Project | Chat agent project                        |
-| Azure OpenAI             | gpt-4o model backend (scenario-owned)     |
+| Microsoft Foundry resource + project | Prompt agent hosting (private endpoint) |
+| Model deployment         | gpt-5.4-mini                              |
 | Private AKS Cluster      | .NET chat app runtime                     |
 | Azure Container Registry | Private container image registry          |
 | Azure Bastion (Standard) | Secure VM access without public IP        |
 | Windows Jump VM          | Admin access to private resources         |
 | APIM (Developer SKU)     | API gateway with VNet injection           |
-| Azure Front Door Premium | Public edge with private link to APIM     |
+| Azure Front Door Premium | Public edge; only allowed path to APIM in stage 4 |
 | Key Vault                | Secrets storage (private endpoint)        |
 | Log Analytics            | Centralized diagnostics                   |
 | VNet (6 subnets)         | Network isolation per tier                |
@@ -80,11 +110,10 @@ azd down --force --purge
 
 | File                          | Description                          |
 |-------------------------------|--------------------------------------|
-| `01-requirements.md`          | Functional and network requirements  |
-| `02-architecture-assessment.md` | SKU recommendations and ADRs       |
-| `08-demo-guide.md`            | Step-by-step demo script             |
+| `demoguide/demoguide.md`      | Step-by-step demo script             |
 | `infra/main.bicep`            | Root Bicep template                  |
-| `infra/modules/`              | Modular Bicep (networking, AKS, APIM, AFD, Foundry, OpenAI, ...) |
-| `k8s/`                        | Kubernetes manifests (deployment, service, serviceaccount) |
+| `infra/modules/`              | Modular Bicep (networking, AKS, APIM, AFD, Foundry, ...) |
+| `scripts/Deploy-Workload.ps1` | Builds and deploys the chat app      |
+| `k8s/`                        | Kubernetes manifest templates        |
 | `src/FoundryChat.Web/`        | .NET 10 Razor Pages chat web app     |
 | `azure.yaml`                  | azd project definition               |

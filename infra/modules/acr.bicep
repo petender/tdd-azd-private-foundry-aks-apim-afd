@@ -19,6 +19,8 @@ module acr 'br/public:avm/res/container-registry/registry:0.6.0' = {
     tags: tags
     acrSku: 'Premium'
     publicNetworkAccess: 'Disabled'
+    // Must stay enabled so the deploy hook can temporarily open public access for ACR Tasks.
+    exportPolicyStatus: 'enabled'
     zoneRedundancy: 'Disabled'
     diagnosticSettings: [
       {

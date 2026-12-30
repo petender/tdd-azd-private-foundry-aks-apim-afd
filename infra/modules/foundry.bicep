@@ -1,249 +1,116 @@
-// Azure AI Foundry Hub + Project with private endpoints and Azure OpenAI backend
+// Microsoft Foundry resource + project with a private endpoint (inbound) and public egress.
+// Prompt agents need no capability host or customer-owned storage in this configuration.
 
-param hubName string
+param accountName string
 param projectName string
-param openAiName string
 param location string
 param tags object
 param privateEndpointSubnetId string
 param vnetId string
-param keyVaultId string
-param storageAccountName string
 param logAnalyticsWorkspaceName string
+param modelName string
+param modelVersion string
 
 resource logWorkspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' existing = {
   name: logAnalyticsWorkspaceName
 }
 
-// ── Storage account for Foundry hub ──────────────────────────────────────
-
-resource foundryStorage 'Microsoft.Storage/storageAccounts@2023-05-01' = {
-  name: storageAccountName
+resource account 'Microsoft.CognitiveServices/accounts@2025-06-01' = {
+  name: accountName
   location: location
   tags: tags
-  sku: { name: 'Standard_LRS' }
-  kind: 'StorageV2'
-  properties: {
-    supportsHttpsTrafficOnly: true
-    minimumTlsVersion: 'TLS1_2'
-    allowBlobPublicAccess: false
-    publicNetworkAccess: 'Disabled'
-  }
-}
-
-// ── Private DNS zones ─────────────────────────────────────────────────────
-
-resource cogServicesDns 'Microsoft.Network/privateDnsZones@2020-06-01' = {
-  name: 'privatelink.cognitiveservices.azure.com'
-  location: 'global'
-  tags: tags
-}
-
-resource cogServicesDnsLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-06-01' = {
-  parent: cogServicesDns
-  name: 'link-cog-${hubName}'
-  location: 'global'
-  properties: {
-    virtualNetwork: { id: vnetId }
-    registrationEnabled: false
-  }
-}
-
-resource openAiDns 'Microsoft.Network/privateDnsZones@2020-06-01' = {
-  name: 'privatelink.openai.azure.com'
-  location: 'global'
-  tags: tags
-}
-
-resource openAiDnsLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-06-01' = {
-  parent: openAiDns
-  name: 'link-oai-${hubName}'
-  location: 'global'
-  properties: {
-    virtualNetwork: { id: vnetId }
-    registrationEnabled: false
-  }
-}
-
-resource aiProjectsDns 'Microsoft.Network/privateDnsZones@2020-06-01' = {
-  name: 'privatelink.api.azureml.ms'
-  location: 'global'
-  tags: tags
-}
-
-resource aiProjectsDnsLink 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-06-01' = {
-  parent: aiProjectsDns
-  name: 'link-aip-${hubName}'
-  location: 'global'
-  properties: {
-    virtualNetwork: { id: vnetId }
-    registrationEnabled: false
-  }
-}
-
-// ── Azure OpenAI resource ─────────────────────────────────────────────────
-
-resource openAi 'Microsoft.CognitiveServices/accounts@2024-10-01' = {
-  name: openAiName
-  location: location
-  tags: tags
-  kind: 'OpenAI'
+  kind: 'AIServices'
   sku: { name: 'S0' }
+  identity: { type: 'SystemAssigned' }
   properties: {
-    customSubDomainName: openAiName
+    allowProjectManagement: true
+    customSubDomainName: accountName
     publicNetworkAccess: 'Disabled'
+    disableLocalAuth: true
   }
 }
 
-resource gpt4oDeployment 'Microsoft.CognitiveServices/accounts/deployments@2024-10-01' = {
-  parent: openAi
-  name: 'gpt-4o'
+resource project 'Microsoft.CognitiveServices/accounts/projects@2025-06-01' = {
+  parent: account
+  name: projectName
+  location: location
+  tags: tags
+  identity: { type: 'SystemAssigned' }
+  properties: {}
+}
+
+resource modelDeployment 'Microsoft.CognitiveServices/accounts/deployments@2025-06-01' = {
+  parent: account
+  name: modelName
   sku: {
-    name: 'Standard'
+    name: 'GlobalStandard'
     capacity: 30
   }
   properties: {
     model: {
       format: 'OpenAI'
-      name: 'gpt-4o'
-      version: '2024-11-20'
+      name: modelName
+      version: modelVersion
     }
   }
+  dependsOn: [project]
 }
 
-// ── Private endpoint for OpenAI ───────────────────────────────────────────
+var dnsZoneNames = [
+  'privatelink.cognitiveservices.azure.com'
+  'privatelink.openai.azure.com'
+  'privatelink.services.ai.azure.com'
+]
 
-resource openAiPe 'Microsoft.Network/privateEndpoints@2024-01-01' = {
-  name: 'pe-${openAiName}'
+resource dnsZones 'Microsoft.Network/privateDnsZones@2020-06-01' = [for zone in dnsZoneNames: {
+  name: zone
+  location: 'global'
+  tags: tags
+}]
+
+resource dnsLinks 'Microsoft.Network/privateDnsZones/virtualNetworkLinks@2020-06-01' = [for (zone, i) in dnsZoneNames: {
+  parent: dnsZones[i]
+  name: 'link-${accountName}'
+  location: 'global'
+  properties: {
+    virtualNetwork: { id: vnetId }
+    registrationEnabled: false
+  }
+}]
+
+resource privateEndpoint 'Microsoft.Network/privateEndpoints@2024-01-01' = {
+  name: 'pe-${accountName}'
   location: location
   tags: tags
-  dependsOn: [gpt4oDeployment]
   properties: {
     subnet: { id: privateEndpointSubnetId }
     privateLinkServiceConnections: [
       {
-        name: 'plsc-${openAiName}'
+        name: 'plsc-${accountName}'
         properties: {
-          privateLinkServiceId: openAi.id
+          privateLinkServiceId: account.id
           groupIds: ['account']
         }
       }
     ]
   }
+  dependsOn: [modelDeployment]
 }
 
-resource openAiPeDnsGroup 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups@2024-01-01' = {
-  parent: openAiPe
+resource dnsGroup 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups@2024-01-01' = {
+  parent: privateEndpoint
   name: 'default'
   properties: {
-    privateDnsZoneConfigs: [
-      {
-        name: 'openai-azure-com'
-        properties: { privateDnsZoneId: openAiDns.id }
-      }
-      {
-        name: 'cognitiveservices-azure-com'
-        properties: { privateDnsZoneId: cogServicesDns.id }
-      }
-    ]
+    privateDnsZoneConfigs: [for (zone, i) in dnsZoneNames: {
+      name: replace(zone, '.', '-')
+      properties: { privateDnsZoneId: dnsZones[i].id }
+    }]
   }
 }
 
-// ── Hub connection to OpenAI ──────────────────────────────────────────────
-
-resource hubOpenAiConnection 'Microsoft.MachineLearningServices/workspaces/connections@2024-10-01' = {
-  parent: foundryHub
-  name: '${openAiName}-connection'
-  properties: {
-    category: 'AzureOpenAI'
-    target: openAi.properties.endpoint
-    authType: 'ApiKey'
-    isSharedToAll: true
-    credentials: {
-      key: openAi.listKeys().key1
-    }
-    metadata: {
-      ApiVersion: '2024-10-21'
-      ApiType: 'azure'
-      ResourceId: openAi.id
-    }
-  }
-  dependsOn: [gpt4oDeployment]
-}
-
-// ── Foundry Hub (AI Services resource) ───────────────────────────────────
-
-resource foundryHub 'Microsoft.MachineLearningServices/workspaces@2024-10-01' = {
-  name: hubName
-  location: location
-  tags: tags
-  kind: 'Hub'
-  identity: {
-    type: 'SystemAssigned'
-  }
-  properties: {
-    friendlyName: hubName
-    publicNetworkAccess: 'Disabled'
-    keyVault: keyVaultId
-    storageAccount: foundryStorage.id
-  }
-}
-
-// ── Private endpoint for Foundry Hub ─────────────────────────────────────
-
-resource hubPe 'Microsoft.Network/privateEndpoints@2024-01-01' = {
-  name: 'pe-${hubName}'
-  location: location
-  tags: tags
-  properties: {
-    subnet: { id: privateEndpointSubnetId }
-    privateLinkServiceConnections: [
-      {
-        name: 'plsc-${hubName}'
-        properties: {
-          privateLinkServiceId: foundryHub.id
-          groupIds: ['amlworkspace']
-        }
-      }
-    ]
-  }
-}
-
-resource hubPeDnsGroup 'Microsoft.Network/privateEndpoints/privateDnsZoneGroups@2024-01-01' = {
-  parent: hubPe
-  name: 'default'
-  properties: {
-    privateDnsZoneConfigs: [
-      {
-        name: 'api-azureml-ms'
-        properties: { privateDnsZoneId: aiProjectsDns.id }
-      }
-    ]
-  }
-}
-
-// ── Foundry Project ───────────────────────────────────────────────────────
-
-resource foundryProject 'Microsoft.MachineLearningServices/workspaces@2024-10-01' = {
-  name: projectName
-  location: location
-  tags: tags
-  kind: 'Project'
-  identity: {
-    type: 'SystemAssigned'
-  }
-  properties: {
-    friendlyName: projectName
-    hubResourceId: foundryHub.id
-    publicNetworkAccess: 'Disabled'
-  }
-}
-
-// ── Diagnostics ───────────────────────────────────────────────────────────
-
-resource hubDiag 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
-  name: 'diag-${hubName}'
-  scope: foundryHub
+resource diagnostics 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
+  name: 'diag-${accountName}'
+  scope: account
   properties: {
     workspaceId: logWorkspace.id
     logs: [{ categoryGroup: 'allLogs', enabled: true }]
@@ -251,13 +118,6 @@ resource hubDiag 'Microsoft.Insights/diagnosticSettings@2021-05-01-preview' = {
   }
 }
 
-// ── Outputs ───────────────────────────────────────────────────────────────
-
-output hubResourceId string = foundryHub.id
-output hubName string = foundryHub.name
-output projectResourceId string = foundryProject.id
-output projectName string = foundryProject.name
-output projectEndpoint string = 'https://${foundryProject.name}.api.azureml.ms'
-output principalId string = foundryHub.identity.principalId
-output openAiResourceId string = openAi.id
-output openAiEndpoint string = openAi.properties.endpoint
+output accountResourceId string = account.id
+output projectEndpoint string = 'https://${accountName}.services.ai.azure.com/api/projects/${project.name}'
+output modelDeploymentName string = modelDeployment.name

@@ -12,7 +12,13 @@ param environmentName string
 @description('Project identifier used in resource naming')
 param projectName string = 'pfaaa'
 
-@description('APIM deployment mode — External allows public inbound; Internal locks to VNet only')
+@description('Foundry model to deploy')
+param modelName string = 'gpt-5.4-mini'
+
+@description('Foundry model version')
+param modelVersion string = '2026-03-17'
+
+@description('APIM deployment mode — External allows public inbound; Internal locks to VNet only. Forced to External when deployAfd is true.')
 @allowed(['External', 'Internal'])
 param apimMode string = 'External'
 
@@ -28,6 +34,9 @@ param vmAdminPassword string
 
 @description('AKS cluster DNS prefix')
 param aksDnsPrefix string = 'pfaaa-aks'
+
+@description('HTTP URL of the AKS internal load balancer. Set after deploying the Kubernetes service.')
+param aksBackendUrl string = 'http://10.0.9.10'
 
 // ─────────────────────────────────────────────
 // Variables
@@ -62,6 +71,7 @@ module networking 'modules/networking.bicep' = {
     location: location
     tags: tags
     logAnalyticsWorkspaceName: logAnalytics.outputs.resourceName
+    restrictApimToFrontDoor: deployAfd
   }
 }
 
@@ -126,20 +136,19 @@ module acr 'modules/acr.bicep' = {
 }
 
 // ─────────────────────────────────────────────
-// Azure AI Foundry Hub + Project
+// Microsoft Foundry resource + project
 // ─────────────────────────────────────────────
 module foundry 'modules/foundry.bicep' = {
   name: 'foundry-deploy'
   params: {
-    hubName: 'aih-${projectName}-${environmentName}-${uniqueSuffix}'
-    projectName: 'aip-${projectName}-${environmentName}'
-    openAiName: 'oai-${projectName}-${environmentName}'
+    accountName: 'aif-${projectName}-${environmentName}-${uniqueSuffix}'
+    projectName: 'proj-${projectName}-${environmentName}'
+    modelName: modelName
+    modelVersion: modelVersion
     location: location
     tags: tags
     privateEndpointSubnetId: networking.outputs.peSubnetId
     vnetId: networking.outputs.vnetId
-    keyVaultId: keyvault.outputs.resourceId
-    storageAccountName: 'st${take(replace(projectName, '-', ''),6)}${take(environmentName,3)}${uniqueSuffix}'
     logAnalyticsWorkspaceName: logAnalytics.outputs.resourceName
   }
 }
@@ -155,6 +164,7 @@ module aks 'modules/aks.bicep' = {
     tags: tags
     dnsPrefix: aksDnsPrefix
     aksSubnetId: networking.outputs.aksSubnetId
+    vnetId: networking.outputs.vnetId
     logAnalyticsWorkspaceName: logAnalytics.outputs.resourceName
   }
 }
@@ -168,10 +178,11 @@ module apim 'modules/apim.bicep' = {
     name: 'apim-${projectName}-${environmentName}-${uniqueSuffix}'
     location: location
     tags: tags
-    virtualNetworkType: apimMode
+    virtualNetworkType: deployAfd ? 'External' : apimMode
     apimSubnetId: networking.outputs.apimSubnetId
     vnetId: networking.outputs.vnetId
     logAnalyticsWorkspaceName: logAnalytics.outputs.resourceName
+    backendUrl: aksBackendUrl
   }
 }
 
@@ -182,9 +193,9 @@ module afd 'modules/afd.bicep' = if (deployAfd) {
   name: 'afd-deploy'
   params: {
     name: 'afd-${projectName}-${environmentName}'
-    location: 'global'
     tags: tags
-    apimPrivateLinkServiceId: apim.outputs.privateLinkServiceId
+    apimName: apim.outputs.resourceName
+    apimHostName: replace(apim.outputs.gatewayUrl, 'https://', '')
     logAnalyticsWorkspaceName: logAnalytics.outputs.resourceName
   }
 }
@@ -198,30 +209,20 @@ module acrPullAssignment 'modules/roleassignment.bicep' = {
     principalId: aks.outputs.kubeletIdentityObjectId
     roleDefinitionId: '7f951dda-4ed3-4680-a7ca-43fe172d538d' // AcrPull
     scopeResourceId: acr.outputs.resourceId
+    resourceType: 'acr'
   }
 }
 
 // ─────────────────────────────────────────────
-// RBAC: AKS Workload Identity → Foundry (Cognitive Services OpenAI User)
+// RBAC: AKS Workload Identity → Foundry (Foundry User, formerly Azure AI User)
 // ─────────────────────────────────────────────
 module foundryRbac 'modules/roleassignment.bicep' = {
   name: 'foundry-rbac-assign'
   params: {
     principalId: aks.outputs.workloadIdentityPrincipalId
-    roleDefinitionId: '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd' // Cognitive Services OpenAI User
-    scopeResourceId: foundry.outputs.hubResourceId
-  }
-}
-
-// ─────────────────────────────────────────────
-// RBAC: AKS Workload Identity → OpenAI (Cognitive Services OpenAI User)
-// ─────────────────────────────────────────────
-module openAiRbac 'modules/roleassignment.bicep' = {
-  name: 'openai-rbac-assign'
-  params: {
-    principalId: aks.outputs.workloadIdentityPrincipalId
-    roleDefinitionId: '5e0bd9bd-7b93-4f28-af87-19fc36ad61bd' // Cognitive Services OpenAI User
-    scopeResourceId: foundry.outputs.openAiResourceId
+    roleDefinitionId: '53ca6127-db72-4b80-b1b0-d745d6d5456d'
+    scopeResourceId: foundry.outputs.accountResourceId
+    resourceType: 'foundry'
   }
 }
 
@@ -234,6 +235,7 @@ module kvRbac 'modules/roleassignment.bicep' = {
     principalId: aks.outputs.workloadIdentityPrincipalId
     roleDefinitionId: '4633458b-17de-408a-b874-0445c86b69e6' // Key Vault Secrets User
     scopeResourceId: keyvault.outputs.resourceId
+    resourceType: 'keyvault'
   }
 }
 
@@ -241,9 +243,11 @@ module kvRbac 'modules/roleassignment.bicep' = {
 // Outputs
 // ─────────────────────────────────────────────
 output aksClusterName string = aks.outputs.resourceName
+output resourceGroupName string = resourceGroup().name
+output workloadIdentityClientId string = aks.outputs.workloadIdentityClientId
 output acrLoginServer string = acr.outputs.loginServer
 output apimGatewayUrl string = apim.outputs.gatewayUrl
 output foundryProjectEndpoint string = foundry.outputs.projectEndpoint
-output openAiEndpoint string = foundry.outputs.openAiEndpoint
+output foundryModelDeployment string = foundry.outputs.modelDeploymentName
 output jumpVmName string = jumpvm.outputs.resourceName
 output afdEndpointUrl string = deployAfd ? afd!.outputs.endpointUrl : ''

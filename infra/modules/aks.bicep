@@ -5,10 +5,31 @@ param location string
 param tags object
 param dnsPrefix string
 param aksSubnetId string
+param vnetId string
 param logAnalyticsWorkspaceName string
 
 resource logWorkspace 'Microsoft.OperationalInsights/workspaces@2023-09-01' existing = {
   name: logAnalyticsWorkspaceName
+}
+
+resource vnet 'Microsoft.Network/virtualNetworks@2024-01-01' existing = {
+  name: last(split(vnetId, '/'))
+}
+
+resource controlPlaneIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
+  name: 'id-${name}-controlplane'
+  location: location
+  tags: tags
+}
+
+resource networkAccess 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
+  scope: vnet
+  name: guid(vnet.id, controlPlaneIdentity.id, 'network-contributor')
+  properties: {
+    principalId: controlPlaneIdentity.properties.principalId
+    principalType: 'ServicePrincipal'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', '4d97b98b-1d4f-4787-a291-c67834d212e7')
+  }
 }
 
 // User-assigned managed identity for Workload Identity federation
@@ -18,15 +39,20 @@ resource workloadIdentity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023
   tags: tags
 }
 
-resource aksCluster 'Microsoft.ContainerService/managedClusters@2024-06-02-preview' = {
+resource aksCluster 'Microsoft.ContainerService/managedClusters@2025-04-01' = {
   name: name
   location: location
   tags: tags
   identity: {
-    type: 'SystemAssigned'
+    type: 'UserAssigned'
+    userAssignedIdentities: {
+      '${controlPlaneIdentity.id}': {}
+    }
   }
+  dependsOn: [networkAccess]
   properties: {
     dnsPrefix: dnsPrefix
+    kubernetesVersion: '1.33'
     enableRBAC: true
     // Private cluster — API server only reachable within VNet
     apiServerAccessProfile: {
@@ -48,7 +74,7 @@ resource aksCluster 'Microsoft.ContainerService/managedClusters@2024-06-02-previ
         count: 2
         vmSize: 'Standard_D2ds_v5'
         osType: 'Linux'
-        osSKU: 'Ubuntu'
+        osSKU: 'Ubuntu2404'
         mode: 'System'
         vnetSubnetID: aksSubnetId
         enableAutoScaling: false
@@ -96,4 +122,4 @@ output workloadIdentityClientId string = workloadIdentity.properties.clientId
 output workloadIdentityPrincipalId string = workloadIdentity.properties.principalId
 output workloadIdentityResourceId string = workloadIdentity.id
 output oidcIssuerUrl string = aksCluster.properties.oidcIssuerProfile.issuerURL
-output principalId string = aksCluster.identity.principalId
+output principalId string = controlPlaneIdentity.properties.principalId
